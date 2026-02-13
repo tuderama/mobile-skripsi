@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "262499791483",
+    "project_id": "fcm-demo-5189c",
+    "storage_bucket": "fcm-demo-5189c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:262499791483:android:56cc3de1c5b080c69b28de",
+        "android_client_info": {
+          "package_name": "com.example.mobile_skripsi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCcg4ZNM9bVMWP5sYnSgYvl7rZYXW_O_SU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
