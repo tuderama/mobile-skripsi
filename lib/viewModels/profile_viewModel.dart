@@ -31,8 +31,9 @@ class ProfileViewModel extends ChangeNotifier {
     }
 
     final response = await http.get(
-      Uri.parse('http://10.0.2.2:8000/api/user/profil'),
-      // Uri.parse('http://127.0.0.1:8000/api/user/profil'),
+      Uri.parse('https://orientation-mitsubishi-tool-group.trycloudflare.com/api/user/profil'),
+      // Uri.parse('http://172.20.10.11:8000/api/user/profil'),
+      // Uri.parse('http://10.0.2.21:8000/api/user/profil'),
       headers: {
         'Accept': 'application/json',
         'Authorization': 'Bearer $token',
@@ -74,8 +75,9 @@ class ProfileViewModel extends ChangeNotifier {
 
     final request = http.MultipartRequest(
       'POST',
-      Uri.parse('http://10.0.2.2:8000/api/user/profil-image'),
-      // Uri.parse('http://127.0.0.1:8000/api/user/profil-image'),
+      Uri.parse('https://orientation-mitsubishi-tool-group.trycloudflare.com/api/user/profil-image'),
+      // Uri.parse('http://172.20.10.11:8000/api/user/profil-image'),
+      // Uri.parse('http://10.0.2.2:8000/api/user/profil-image'),
     );
 
     request.headers['Authorization'] = 'Bearer $token';
@@ -112,8 +114,9 @@ class ProfileViewModel extends ChangeNotifier {
     }
 
     final response = await http.put(
-      Uri.parse('http://10.0.2.2:8000/api/user/profil'),
-      // Uri.parse('http://127.0.0.1:8000/api/user/profil'),
+      Uri.parse('https://orientation-mitsubishi-tool-group.trycloudflare.com/api/user/profil'),
+      // Uri.parse('http://172.20.10.11:8000/api/user/profil'),
+      // Uri.parse('http://10.0.2.2:8000/api/user/profil'),
       headers: {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
@@ -183,8 +186,9 @@ class ProfileViewModel extends ChangeNotifier {
 
     try {
       await http.post(
-        Uri.parse('http://10.0.2.2:8000/api/logout'),
-        // Uri.parse('http://127.0.0.1:8000/api/logout'),
+        Uri.parse('https://orientation-mitsubishi-tool-group.trycloudflare.com/api/logout'),
+        // Uri.parse('http://172.20.10.11:8000/api/logout'),
+        // Uri.parse('http://10.0.2.2:8000/api/logout'),
         headers: {
           'Accept': 'application/json',
           'Authorization': 'Bearer $token',

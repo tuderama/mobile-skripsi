@@ -22,9 +22,8 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    final vm = context.read<HomeViewModel>();
     MqttService().connect();
-    Future.microtask(() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<HomeViewModel>().loadDevices();
     });
   }
@@ -47,52 +46,40 @@ class _HomePageState extends State<HomePage> {
                     onSelected: (DeviceModel selected) {
                       vm.selectDevice(selected);
                     },
-
-                    enabled: vm.devices.isNotEmpty,
-
+                    enabled: vm.devices.isNotEmpty && !vm.isLoading,
                     offset: const Offset(0, 50),
-
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-
-                    itemBuilder: (context) {
-                      return vm.devices.map((device) {
-                        return PopupMenuItem<DeviceModel>(
-                          value: device,
-                          child: Text(
-                            device.id,
-                            style: GoogleFonts.poppins(fontSize: 14),
-                          ),
-                        );
-                      }).toList();
-                    },
-
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    itemBuilder: (context) => vm.devices.map((device) {
+                      return PopupMenuItem<DeviceModel>(
+                        value: device,
+                        child: Text(device.id, style: GoogleFonts.poppins(fontSize: 14)),
+                      );
+                    }).toList(),
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(15, 8, 10, 8),
                       decoration: BoxDecoration(
-                        color: Color(0xFF0D4715),
+                        color: const Color(0xFF0D4715),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Flexible(
-                            child: Text(
-                              vm.selectedDevice?.id ?? 'Device',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.poppins(
-                                fontSize: 16,
-                                color: Colors.white,
+                          if (vm.isLoading)
+                            const SizedBox(
+                              height: 16, width: 16,
+                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            )
+                          else
+                            Flexible(
+                              child: Text(
+                                vm.selectedDevice?.id ?? 'Memuat...',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(fontSize: 16, color: Colors.white),
                               ),
                             ),
-                          ),
                           const SizedBox(width: 5),
-                          const Icon(
-                            Icons.keyboard_arrow_down,
-                            color: Colors.white,
-                          ),
+                          const Icon(Icons.keyboard_arrow_down, color: Colors.white),
                         ],
                       ),
                     ),
@@ -155,860 +142,774 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       ),
-      body: DefaultTabController(
-        length: 2,
-        child: Container(
-          padding: EdgeInsets.symmetric(vertical: 30),
-          color: Color(0xFF323232),
-          child: Column(
-            children: [
-              Consumer<HomeViewModel>(
-                builder: (context, vm, _) {
-                  return StreamBuilder<AirData>(
-                    key: ValueKey(vm.selectedDevice?.id),
-                    stream: MqttService().airDataStream.where((data) {
-                      if (vm.selectedDevice == null) return false;
-
-                      return data.deviceId == vm.selectedDevice!.id;
-                    }),
-                    builder: (context, snapshot) {
-                      final coValue = snapshot.data?.co ?? 0;
-                      final pmValue = snapshot.data?.pm25 ?? 0;
-                      Map<String, dynamic> getStatus(
-                        double val,
-                        double limitSedang,
-                        double limitBuruk,
-                      ) {
-                        if (val > limitBuruk) {
-                          return {
-                            'level': 2,
-                            'text': 'Buruk',
-                            'color': Colors.redAccent,
-                          };
-                        } else if (val > limitSedang) {
-                          return {
-                            'level': 1,
-                            'text': 'Sedang',
-                            'color': Colors.orangeAccent,
-                          };
-                        } else {
-                          return {
-                            'level': 0,
-                            'text': 'Bagus',
-                            'color': const Color(0xFFB1F04E),
-                          };
-                        }
-                      }
-
-                      final coStatus = getStatus(coValue, 5.0, 9.0);
-
-                      final pmStatus = getStatus(pmValue, 15.0, 25.0);
-
-                      String mainText;
-                      Color mainColor;
-
-                      int maxLevel = (coStatus['level'] > pmStatus['level'])
-                          ? coStatus['level']
-                          : pmStatus['level'];
-
-                      if (maxLevel == 2) {
-                        mainText = "Buruk";
-                        mainColor = Colors.redAccent;
-                      } else if (maxLevel == 1) {
-                        mainText = "Sedang";
-                        mainColor = Colors.orangeAccent;
-                      } else {
-                        mainText = "Bagus";
-                        mainColor = const Color(0xFFB1F04E);
-                      }
-                      return Column(
+        body: DefaultTabController(
+          length: 2,
+          child: Container(
+            color: const Color(0xFF323232),
+            child: NestedScrollView(
+              headerSliverBuilder: (context, innerBoxIsScrolled) {
+                return [
+                  // Bagian Header (Data Realtime & Ringkasan)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 30, bottom: 20),
+                      child: Column(
                         children: [
-                          Text(
-                            mainText,
-                            style: GoogleFonts.poppins(
-                              fontSize: 48,
-                              color: mainColor,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          SizedBox(height: 30),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceAround,
-                            children: [
-                              // CO
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    "CO",
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 24,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  Row(
-                                    children: [
-                                      Container(
-                                        height: 25,
-                                        width: 25,
-                                        decoration: BoxDecoration(
-                                          color: coValue > 9
-                                              ? Colors.redAccent
-                                              : coValue > 5
-                                              ? Colors.orangeAccent
-                                              : const Color(0xFFB1F04E),
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      SizedBox(width: 5),
-                                      Text(
-                                        coValue.toStringAsFixed(2),
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 36,
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                      SizedBox(width: 5),
-                                      Text(
-                                        'ppm',
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 14,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                          Consumer<HomeViewModel>(
+                            builder: (context, vm, _) {
+                              return StreamBuilder<AirDataWithRecommendation>(
+                                key: ValueKey(vm.selectedDevice?.id),
+                                stream: MqttService().airDataStream.where((data) {
+                                  if (vm.selectedDevice == null) return false;
+                                  return data.airData.deviceId == vm.selectedDevice!.id; // fix
+                                }),
+                                builder: (context, snapshot) {
+                                  final coValue = snapshot.data?.airData.co ?? 0;   // fix
+                                  final pmValue = snapshot.data?.airData.pm25 ?? 0; // fix
+                                  final iaqiValue = snapshot.data?.airData.iaqiFinal ?? 0;
+                                  final iaqiLabel = snapshot.data?.airData.iaqiLabel ?? '-';
 
-                              // PM 2.5
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    "PM 2.5",
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 24,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  Row(
+                                  // Warna berdasarkan IAQI label
+                                  Color iaqiColor() {
+                                    switch (iaqiLabel) {
+                                      case 'Good':             return const Color(0xFFB1F04E);
+                                      case 'Moderate':         return Colors.yellowAccent;
+                                      case 'Polluted':         return Colors.orangeAccent;
+                                      case 'Very Polluted':    return Colors.redAccent;
+                                      case 'Severely Polluted':return Colors.purple;
+                                      default:                 return Colors.white;
+                                    }
+                                  }
+
+                                  String iaqiLabelId() {
+                                    switch (iaqiLabel) {
+                                      case 'Good':              return 'Baik';
+                                      case 'Moderate':          return 'Sedang';
+                                      case 'Polluted':          return 'Tercemar';
+                                      case 'Very Polluted':     return 'Sangat Tercemar';
+                                      case 'Severely Polluted': return 'Berbahaya';
+                                      default:                  return '-';
+                                    }
+                                  }
+
+                                  return Column(
                                     children: [
-                                      Container(
-                                        height: 25,
-                                        width: 25,
-                                        decoration: BoxDecoration(
-                                          color: pmValue > 25
-                                              ? Colors.redAccent
-                                              : pmValue > 15
-                                              ? Colors.orangeAccent
-                                              : const Color(0xFFB1F04E),
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      SizedBox(width: 5),
                                       Text(
-                                        pmValue.toStringAsFixed(2),
+                                        iaqiLabelId(),
                                         style: GoogleFonts.poppins(
-                                          fontSize: 36,
-                                          color: Colors.white,
+                                          fontSize: 48,
+                                          color: iaqiColor(),
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),
-                                      SizedBox(width: 5),
-                                      Text(
-                                        'µg/m³',
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 14,
-                                          color: Colors.white,
-                                        ),
+                                      const SizedBox(height: 30),
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                        children: [
+                                          // CO
+                                          Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                "CO",
+                                                style: GoogleFonts.poppins(fontSize: 24, color: Colors.white),
+                                              ),
+                                              Row(
+                                                children: [
+                                                  Text(
+                                                    coValue.toStringAsFixed(2),
+                                                    style: GoogleFonts.poppins(
+                                                      fontSize: 36,
+                                                      color: Colors.white,
+                                                      fontWeight: FontWeight.w500,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 5),
+                                                  Text(
+                                                    'ppm',
+                                                    style: GoogleFonts.poppins(fontSize: 14, color: Colors.white),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+
+                                          // PM 2.5
+                                          Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                "PM 2.5",
+                                                style: GoogleFonts.poppins(fontSize: 24, color: Colors.white),
+                                              ),
+                                              Row(
+                                                children: [
+                                                  Text(
+                                                    pmValue.toStringAsFixed(2),
+                                                    style: GoogleFonts.poppins(
+                                                      fontSize: 36,
+                                                      color: Colors.white,
+                                                      fontWeight: FontWeight.w500,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 5),
+                                                  Text(
+                                                    'µg/m³',
+                                                    style: GoogleFonts.poppins(fontSize: 14, color: Colors.white),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 30),
+
+                                      // Index IAQI
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Column(
+                                            children: [
+                                              Text(
+                                                "Index",
+                                                style: GoogleFonts.poppins(fontSize: 24, color: Colors.white),
+                                              ),
+                                              Row(
+                                                children: [
+                                                  Container(
+                                                    height: 25,
+                                                    width: 25,
+                                                    decoration: BoxDecoration(
+                                                      color: iaqiColor(),
+                                                      shape: BoxShape.circle,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 5),
+                                                  Text(
+                                                    iaqiValue.toString(),
+                                                    style: GoogleFonts.poppins(
+                                                      fontSize: 36,
+                                                      color: Colors.white,
+                                                      fontWeight: FontWeight.w500,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 5),
+
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 20),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    "Ringkasan Realtime",
+                                                    style: GoogleFonts.poppins(
+                                                      fontSize: 20,
+                                                      fontWeight: FontWeight.w600,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 5),
+                                                  Text(
+                                                    snapshot.data?.recommendation?.ringkasan ?? 'Kualitas udara dalam ruangan dalam kondisi baik.',
+                                                    style: GoogleFonts.poppins(
+                                                      fontSize: 14,
+                                                      color: Colors.white,
+                                                    ),
+                                                    textAlign: TextAlign.justify,
+                                                  ),
+                                                  const SizedBox(height: 20),
+                                                  Text(
+                                                    "Saran Realtime",
+                                                    style: GoogleFonts.poppins(
+                                                      fontSize: 20,
+                                                      fontWeight: FontWeight.w600,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 5),
+
+                                                  // Jika recommendation null (kondisi Good), tampilkan teks default
+                                                  if (snapshot.data?.recommendation == null)
+                                                    Text(
+                                                      'Tidak ada saran khusus, kondisi udara aman.',
+                                                      style: GoogleFonts.poppins(
+                                                        fontSize: 14,
+                                                        color: Colors.white,
+                                                      ),
+                                                      textAlign: TextAlign.justify,
+                                                    ),
+
+                                                  // Jika ada recommendation, tampilkan saran sebagai list
+                                                  if (snapshot.data?.recommendation != null)
+                                                    ...?snapshot.data?.recommendation?.saran.asMap().entries.map(
+                                                          (entry) => Padding(
+                                                        padding: const EdgeInsets.only(bottom: 6),
+                                                        child: Row(
+                                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                                          children: [
+                                                            Text(
+                                                              '${entry.key + 1}. ',
+                                                              style: GoogleFonts.poppins(
+                                                                fontSize: 14,
+                                                                color: Colors.white,
+                                                                fontWeight: FontWeight.w600,
+                                                              ),
+                                                            ),
+                                                            Expanded(
+                                                              child: Text(
+                                                                entry.value,
+                                                                style: GoogleFonts.poppins(
+                                                                  fontSize: 14,
+                                                                  color: Colors.white,
+                                                                ),
+                                                                textAlign: TextAlign.justify,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ],
-                                  ),
-                                ],
-                              ),
-                            ],
+                                  );
+                                },
+                              );
+                            },
                           ),
+
                         ],
-                      );
-                    },
-                  );
-                },
-              ),
-
-              SizedBox(height: 20),
-
-              Container(
-                color: Colors.white,
-                child: TabBar(
-                  indicatorWeight: 5,
-                  indicatorColor: Color(0xFF0D4715),
-                  labelColor: Colors.black,
-                  dividerColor: Colors.grey.shade400,
-                  unselectedLabelColor: Colors.black,
-                  tabs: [
-                    Tab(
-                      child: Text(
-                        "CO",
-                        style: GoogleFonts.poppins(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                        ),
                       ),
                     ),
-                    Tab(
-                      child: Text(
-                        "PM 2.5",
-                        style: GoogleFonts.poppins(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
+                  ),
+
+                  // Bagian TabBar (Sticky)
+                  SliverAppBar(
+                    pinned: true, // Membuat TabBar menempel di atas saat di-scroll
+                    backgroundColor: Colors.white,
+                    toolbarHeight: 0, // Menghilangkan tinggi AppBar default agar hanya menyisakan TabBar
+                    elevation: 0,
+                    bottom: TabBar(
+                      indicatorWeight: 5,
+                      indicatorColor: const Color(0xFF0D4715),
+                      labelColor: Colors.black,
+                      dividerColor: Colors.grey.shade400,
+                      unselectedLabelColor: Colors.black,
+                      tabs: [
+                        Tab(
+                          child: Text(
+                            "CO",
+                            style: GoogleFonts.poppins(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
+                        Tab(
+                          child: Text(
+                            "PM 2.5",
+                            style: GoogleFonts.poppins(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ];
+              },
+
+              // Bagian Body (Isi dari masing-masing Tab)
+              body: Container(
+                color: Colors.white,
+                child: TabBarView(
+                  children: [
+                    // Konten Tab 1 (CO)
+                    SingleChildScrollView(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Carbon Monoxide",
+                            style: GoogleFonts.poppins(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 15),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.grey.shade400),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  "Grafik Realtime CO",
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Consumer<HomeViewModel>(
+                                  builder: (context, vm, _) {
+                                    if (vm.selectedDevice == null) {
+                                      return const Text("Pilih device terlebih dahulu");
+                                    }
+                                    return RealtimeChart(
+                                      key: ValueKey('co-${vm.selectedDevice!.id}'),
+                                      type: AirType2.co,
+                                      deviceId: vm.selectedDevice!.id,
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.grey.shade400),
+                            ),
+                            child: Consumer<HomeViewModel>(
+                              key: const ValueKey('co-summary'),
+                              builder: (context, vm, _) {
+                                final co = vm.coSummary;
+
+                                if (vm.isLoadingCO) {
+                                  return const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 20),
+                                    child: Center(child: CircularProgressIndicator()),
+                                  );
+                                }
+
+                                if (co == null) {
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 20),
+                                    child: Center(
+                                      child: Text(
+                                        'Data CO belum tersedia',
+                                        style: GoogleFonts.poppins(fontSize: 14),
+                                      ),
+                                    ),
+                                  );
+                                }
+
+                                return Column(
+                                  children: [
+                                    Text(
+                                      "Grafik Harian CO",
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 15),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: PopupMenuButton<int>(
+                                        offset: const Offset(0, 45),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                        onSelected: (int value) {
+                                          vm.changeDuration(value);
+                                        },
+                                        itemBuilder: (context) => [1, 2, 3, 5, 7].map((int day) {
+                                          return PopupMenuItem<int>(
+                                            value: day,
+                                            child: Text(
+                                              '$day Hari',
+                                              style: GoogleFonts.poppins(fontSize: 14),
+                                            ),
+                                          );
+                                        }).toList(),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(color: Colors.grey.shade400),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  '${vm.selectedDuration} Hari',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: GoogleFonts.poppins(
+                                                    fontSize: 14,
+                                                    color: Colors.black,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 5),
+                                              const Icon(Icons.keyboard_arrow_down, color: Colors.black, size: 20),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    HarianChart(
+                                      spots: vm.coSpots,
+                                      days: vm.coParameterDays,
+                                      type: AirType.co,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        "Ringkasan",
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      co.ringkasan,
+                                      style: GoogleFonts.poppins(fontSize: 14),
+                                      textAlign: TextAlign.justify,
+                                    ),
+                                    const SizedBox(height: 20),
+                                    Column(
+                                      children: [
+                                        Text("CO Min", style: GoogleFonts.poppins(fontSize: 24)),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              co.min.toString(),
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 48,
+                                                color: Colors.blueAccent,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text('ppm', style: GoogleFonts.poppins(fontSize: 18)),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                    Column(
+                                      children: [
+                                        Text("CO Max", style: GoogleFonts.poppins(fontSize: 24)),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              co.max.toString(),
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 48,
+                                                color: Colors.orange,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text('ppm', style: GoogleFonts.poppins(fontSize: 18)),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                    Column(
+                                      children: [
+                                        Text("CO Avg", style: GoogleFonts.poppins(fontSize: 24)),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              co.avg.toString(),
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 48,
+                                                color: Colors.purpleAccent,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text('ppm', style: GoogleFonts.poppins(fontSize: 18)),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Konten Tab 2 (PM 2.5)
+                    SingleChildScrollView(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Particulate Matter 2.5",
+                            style: GoogleFonts.poppins(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 15),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.grey.shade400),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  "Grafik Realtime PM 2.5",
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Consumer<HomeViewModel>(
+                                  builder: (context, vm, _) {
+                                    if (vm.selectedDevice == null) {
+                                      return const Text("Pilih device terlebih dahulu");
+                                    }
+                                    return RealtimeChart(
+                                      key: ValueKey('pm-${vm.selectedDevice!.id}'),
+                                      type: AirType2.pm25,
+                                      deviceId: vm.selectedDevice!.id,
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.grey.shade400),
+                            ),
+                            child: Consumer<HomeViewModel>(
+                              key: const ValueKey('pm25-summary'),
+                              builder: (context, vm, _) {
+                                final pm = vm.pm25Summary;
+
+                                if (vm.isLoadingPM25) {
+                                  return const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 20),
+                                    child: Center(child: CircularProgressIndicator()),
+                                  );
+                                }
+
+                                if (pm == null) {
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 20),
+                                    child: Center(
+                                      child: Text(
+                                        'Data PM 2.5 belum tersedia',
+                                        style: GoogleFonts.poppins(fontSize: 14),
+                                      ),
+                                    ),
+                                  );
+                                }
+
+                                return Column(
+                                  children: [
+                                    Text(
+                                      "Grafik Harian PM 2.5",
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 15),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: PopupMenuButton<int>(
+                                        offset: const Offset(0, 45),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                        onSelected: (int value) {
+                                          vm.changeDuration(value);
+                                        },
+                                        itemBuilder: (context) => [1, 2, 3, 5, 7].map((int day) {
+                                          return PopupMenuItem<int>(
+                                            value: day,
+                                            child: Text(
+                                              '$day Hari',
+                                              style: GoogleFonts.poppins(fontSize: 14),
+                                            ),
+                                          );
+                                        }).toList(),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(color: Colors.grey.shade400),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  '${vm.selectedDuration} Hari',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: GoogleFonts.poppins(
+                                                    fontSize: 14,
+                                                    color: Colors.black,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 5),
+                                              const Icon(Icons.keyboard_arrow_down, color: Colors.black, size: 20),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    HarianChart(
+                                      spots: vm.pm25Spots,
+                                      days: vm.pm25ParameterDays,
+                                      type: AirType.pm25,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        "Ringkasan",
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      pm.ringkasan,
+                                      style: GoogleFonts.poppins(fontSize: 14),
+                                      textAlign: TextAlign.justify,
+                                    ),
+                                    const SizedBox(height: 20),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        "Rekomendasi",
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      pm.rekomendasi,
+                                      style: GoogleFonts.poppins(fontSize: 14),
+                                      textAlign: TextAlign.justify,
+                                    ),
+                                    const SizedBox(height: 20),
+                                    Column(
+                                      children: [
+                                        Text("PM 2.5 Min", style: GoogleFonts.poppins(fontSize: 24)),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              pm.min.toString(),
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 48,
+                                                color: Colors.blueAccent,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text('µg/m³', style: GoogleFonts.poppins(fontSize: 18)),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                    Column(
+                                      children: [
+                                        Text("PM 2.5 Max", style: GoogleFonts.poppins(fontSize: 24)),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              pm.max.toString(),
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 48,
+                                                color: Colors.orange,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text('µg/m³', style: GoogleFonts.poppins(fontSize: 18)),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                    Column(
+                                      children: [
+                                        Text("PM 2.5 Avg", style: GoogleFonts.poppins(fontSize: 24)),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              pm.avg.toString(),
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 48,
+                                                color: Colors.purpleAccent,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text('µg/m³', style: GoogleFonts.poppins(fontSize: 18)),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-              Expanded(
-                child: Container(
-                  color: Colors.white,
-                  child: TabBarView(
-                    children: [
-                      SingleChildScrollView(
-                        padding: EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              "Carbon Monoxide",
-                              style: GoogleFonts.poppins(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            SizedBox(height: 15),
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 20,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadiusGeometry.circular(10),
-                                border: Border.all(color: Colors.grey.shade400),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    "Grafik Realtime CO",
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  Consumer<HomeViewModel>(
-                                    builder: (context, vm, _) {
-                                      if (vm.selectedDevice == null) {
-                                        return const Text(
-                                          "Pilih device terlebih dahulu",
-                                        );
-                                      }
-
-                                      return RealtimeChart(
-                                        key: ValueKey(
-                                          'co-${vm.selectedDevice!.id}',
-                                        ),
-                                        type: AirType2.co,
-                                        deviceId: vm.selectedDevice!.id,
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                            SizedBox(height: 20),
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 20,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadiusGeometry.circular(10),
-                                border: Border.all(color: Colors.grey.shade400),
-                              ),
-                              child: Consumer<HomeViewModel>(
-                                key: const ValueKey('co-summary'),
-                                builder: (context, vm, _) {
-                                  final co = vm.coSummary;
-
-                                  if (vm.isLoadingCO) {
-                                    return const Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        vertical: 20,
-                                      ),
-                                      child: Center(
-                                        child: CircularProgressIndicator(),
-                                      ),
-                                    );
-                                  }
-
-                                  if (co == null) {
-                                    return Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        vertical: 20,
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          'Data CO belum tersedia',
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  }
-
-                                  return Column(
-                                    children: [
-                                      Text(
-                                        "Grafik Harian CO",
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      SizedBox(height: 15),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: PopupMenuButton<int>(
-                                          offset: const Offset(0, 45),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              10,
-                                            ),
-                                          ),
-
-                                          onSelected: (int value) {
-                                            vm.changeDuration(value);
-                                          },
-
-                                          itemBuilder: (context) =>
-                                              [1, 2, 3, 5, 7].map((int day) {
-                                                return PopupMenuItem<int>(
-                                                  value: day,
-                                                  child: Text(
-                                                    '$day Hari',
-                                                    style: GoogleFonts.poppins(
-                                                      fontSize: 14,
-                                                    ),
-                                                  ),
-                                                );
-                                              }).toList(),
-
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 15,
-                                              vertical: 10,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white,
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                              border: Border.all(
-                                                color: Colors.grey.shade400,
-                                              ),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    '${vm.selectedDuration} Hari',
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: GoogleFonts.poppins(
-                                                      fontSize: 14,
-                                                      color: Colors.black,
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 5),
-                                                const Icon(
-                                                  Icons.keyboard_arrow_down,
-                                                  color: Colors.black,
-                                                  size: 20,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      HarianChart(
-                                        spots: vm.coSpots,
-                                        days: vm.coParameterDays,
-                                        type: AirType.co,
-                                      ),
-                                      SizedBox(height: 10),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          "Ringkasan",
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                      SizedBox(height: 5),
-                                      Text(
-                                        co.ringkasan,
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 14,
-                                        ),
-                                        textAlign: TextAlign.justify,
-                                      ),
-                                      SizedBox(height: 20),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          "Rekomendasi",
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                      SizedBox(height: 5),
-                                      Text(
-                                        co.rekomendasi,
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 14,
-                                        ),
-                                        textAlign: TextAlign.justify,
-                                      ),
-                                      SizedBox(height: 20),
-                                      Column(
-                                        children: [
-                                          Text(
-                                            "CO Min",
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 24,
-                                            ),
-                                          ),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Text(
-                                                co.min.toString(),
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 48,
-                                                  color: Colors.blueAccent,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                              SizedBox(width: 5),
-                                              Text(
-                                                'ppm',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 18,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                      Column(
-                                        children: [
-                                          Text(
-                                            "CO Max",
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 24,
-                                            ),
-                                          ),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Text(
-                                                co.max.toString(),
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 48,
-                                                  color: Colors.orange,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                              SizedBox(width: 5),
-                                              Text(
-                                                'ppm',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 18,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                      Column(
-                                        children: [
-                                          Text(
-                                            "CO Avg",
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 24,
-                                            ),
-                                          ),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Text(
-                                                co.avg.toString(),
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 48,
-                                                  color: Colors.purpleAccent,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                              SizedBox(width: 5),
-                                              Text(
-                                                'ppm',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 18,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SingleChildScrollView(
-                        padding: EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              "Particulate Matter 2.5",
-                              style: GoogleFonts.poppins(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            SizedBox(height: 15),
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 20,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadiusGeometry.circular(10),
-                                border: Border.all(color: Colors.grey.shade400),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    "Grafik Realtime PM 2.5",
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  Consumer<HomeViewModel>(
-                                    builder: (context, vm, _) {
-                                      if (vm.selectedDevice == null) {
-                                        return const Text(
-                                          "Pilih device terlebih dahulu",
-                                        );
-                                      }
-                                      return RealtimeChart(
-                                        key: ValueKey(
-                                          'pm-${vm.selectedDevice!.id}',
-                                        ),
-                                        type: AirType2.pm25,
-                                        deviceId: vm.selectedDevice!.id,
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                            SizedBox(height: 20),
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 20,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadiusGeometry.circular(10),
-                                border: Border.all(color: Colors.grey.shade400),
-                              ),
-                              child: Consumer<HomeViewModel>(
-                                key: const ValueKey('pm25-summary'),
-                                builder: (context, vm, _) {
-                                  final pm = vm.pm25Summary;
-
-                                  if (vm.isLoadingPM25) {
-                                    return const Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        vertical: 20,
-                                      ),
-                                      child: Center(
-                                        child: CircularProgressIndicator(),
-                                      ),
-                                    );
-                                  }
-
-                                  if (pm == null) {
-                                    return Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        vertical: 20,
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          'Data PM 2.5 belum tersedia',
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  }
-
-                                  return Column(
-                                    children: [
-                                      Text(
-                                        "Grafik Harian PM 2.5",
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      SizedBox(height: 15),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: PopupMenuButton<int>(
-                                          offset: const Offset(0, 45),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              10,
-                                            ),
-                                          ),
-
-                                          onSelected: (int value) {
-                                            vm.changeDuration(value);
-                                          },
-
-                                          itemBuilder: (context) =>
-                                              [1, 2, 3, 5, 7].map((int day) {
-                                                return PopupMenuItem<int>(
-                                                  value: day,
-                                                  child: Text(
-                                                    '$day Hari',
-                                                    style: GoogleFonts.poppins(
-                                                      fontSize: 14,
-                                                    ),
-                                                  ),
-                                                );
-                                              }).toList(),
-
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 15,
-                                              vertical: 10,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white,
-                                              borderRadius:
-                                              BorderRadius.circular(10),
-                                              border: Border.all(
-                                                color: Colors.grey.shade400,
-                                              ),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    '${vm.selectedDuration} Hari',
-                                                    maxLines: 1,
-                                                    overflow:
-                                                    TextOverflow.ellipsis,
-                                                    style: GoogleFonts.poppins(
-                                                      fontSize: 14,
-                                                      color: Colors.black,
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 5),
-                                                const Icon(
-                                                  Icons.keyboard_arrow_down,
-                                                  color: Colors.black,
-                                                  size: 20,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      HarianChart(
-                                        spots: vm.pm25Spots,
-                                        days: vm.pm25ParameterDays,
-                                        type: AirType.pm25,
-                                      ),
-                                      SizedBox(height: 10),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          "Ringkasan",
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                      SizedBox(height: 5),
-                                      Text(
-                                        pm.ringkasan,
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 14,
-                                        ),
-                                        textAlign: TextAlign.justify,
-                                      ),
-                                      SizedBox(height: 20),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          "Rekomendasi",
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                      SizedBox(height: 5),
-                                      Text(
-                                        pm.rekomendasi,
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 14,
-                                        ),
-                                        textAlign: TextAlign.justify,
-                                      ),
-                                      SizedBox(height: 20),
-                                      Column(
-                                        children: [
-                                          Text(
-                                            "PM 2.5 Min",
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 24,
-                                            ),
-                                          ),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Text(
-                                                pm.min.toString(),
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 48,
-                                                  color: Colors.blueAccent,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                              SizedBox(width: 5),
-                                              Text(
-                                                'µg/m³',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 18,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                      Column(
-                                        children: [
-                                          Text(
-                                            "PM 2.5 Max",
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 24,
-                                            ),
-                                          ),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Text(
-                                                pm.max.toString(),
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 48,
-                                                  color: Colors.orange,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                              SizedBox(width: 5),
-                                              Text(
-                                                'µg/m³',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 18,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                      Column(
-                                        children: [
-                                          Text(
-                                            "PM 2.5 Avg",
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 24,
-                                            ),
-                                          ),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Text(
-                                                pm.avg.toString(),
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 48,
-                                                  color: Colors.purpleAccent,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                              SizedBox(width: 5),
-                                              Text(
-                                                'µg/m³',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 18,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        )
     );
   }
 }

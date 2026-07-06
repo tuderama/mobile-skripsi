@@ -38,8 +38,9 @@ class FcmService {
 }
 
 Future<void> sendTokenToServer(int userId, String token) async {
-  final url = Uri.parse('http://10.0.2.2:8000/api/update-fcm-token');
-
+  final url = Uri.parse('https://orientation-mitsubishi-tool-group.trycloudflare.com/api/update-fcm-token');
+  // final url = Uri.parse('http://172.20.10.11:8000/api/update-fcm-token');
+  // final url = Uri.parse('http://10.0.2.2:8000/api/update-fcm-token');
   try {
     final response = await http.post(
       url,

@@ -1,3 +1,5 @@
+import 'package:mobile_skripsi/helper/iaqi_calculation_helper.dart';
+
 class DeviceModel {
   final String id;
 
@@ -115,14 +117,79 @@ class AirData {
   final String deviceId;
   final double co;
   final double pm25;
+  final int iaqiFinal;
+  final String iaqiLabel;
 
-  AirData({required this.deviceId, required this.co, required this.pm25});
+  AirData({
+    required this.deviceId,
+    required this.co,
+    required this.pm25,
+    required this.iaqiFinal,
+    required this.iaqiLabel,
+  });
 
   factory AirData.fromJson(Map<String, dynamic> json) {
+    final co   = (json['co'] as num?)?.toDouble() ?? 0.0;
+    final pm25 = (json['pm_2_5'] ?? json['pm25'] as num?)?.toDouble() ?? 0.0;
+
+    final iaqiCo   = IaqiCalculator.calculateCo(co);
+    final iaqiPm25 = IaqiCalculator.calculatePm25(pm25);
+    final iaqiFinal = IaqiCalculator.calculateFinal(iaqiCo, iaqiPm25);
+    final iaqiLabel = IaqiCalculator.getLabel(iaqiFinal);
+
     return AirData(
-      deviceId: json['device_id'],
-      co: (json['co'] as num?)?.toDouble() ?? 0.0,
-      pm25: (json['pm_2_5'] ?? json['pm25'] as num?)?.toDouble() ?? 0.0,
+      deviceId:   json['device_id'] ?? '',
+      co:         co,
+      pm25:       pm25,
+      iaqiFinal:  iaqiFinal,
+      iaqiLabel:  iaqiLabel,
     );
   }
+}
+
+class AiRecommendation {
+  final String kategori;
+  final String ringkasan;
+  final List<String> saran;
+
+  const AiRecommendation({  // tambah const
+    required this.kategori,
+    required this.ringkasan,
+    required this.saran,
+  });
+
+  factory AiRecommendation.fromRawAi(String raw) {
+    final Map<String, String> parsed = {};
+    final regex = RegExp(r'(kategori|ringkasan|saran):');
+    final matches = regex.allMatches(raw).toList();
+
+    for (int i = 0; i < matches.length; i++) {
+      final key   = matches[i].group(1)!;
+      final start = matches[i].end;
+      final end   = i + 1 < matches.length
+          ? matches[i + 1].start - 1
+          : raw.length;
+      parsed[key] = raw.substring(start, end).trim();
+    }
+
+    return AiRecommendation(
+      kategori: parsed['kategori'] ?? '',
+      ringkasan: parsed['ringkasan'] ?? '',
+      saran: (parsed['saran'] ?? '')
+          .split(';')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList(),
+    );
+  }
+}
+
+class AirDataWithRecommendation {
+  final AirData airData;
+  final AiRecommendation? recommendation;
+
+  AirDataWithRecommendation({
+    required this.airData,
+    this.recommendation,
+  });
 }

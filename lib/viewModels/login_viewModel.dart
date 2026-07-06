@@ -15,8 +15,9 @@ class LoginViewModel extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
 
-    final url = Uri.parse('http://10.0.2.2:8000/api/login');
-    // final url = Uri.parse('http://127.0.0.1:8000/api/login');
+    final url = Uri.parse('https://orientation-mitsubishi-tool-group.trycloudflare.com/api/login');
+    // final url = Uri.parse('http://172.20.10.11:8000/api/login');
+    // final url = Uri.parse('http://10.0.2.2:8000/api/login');
     try {
       final response = await http.post(
         url,

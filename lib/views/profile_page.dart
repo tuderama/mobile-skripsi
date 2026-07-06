@@ -45,12 +45,16 @@ class ProfilePage extends StatelessWidget {
                     radius: 75,
                     backgroundImage:
                         vm.user?.image != null && vm.user!.image.isNotEmpty
-                        ? NetworkImage(
-                            'http://10.0.2.2:8000/storage/${vm.user!.image}',
-                          )
+                        ?
                         // NetworkImage(
-                        //   'http://127.0.0.1:8000/storage/${vm.user!.image}',
+                        //     'http://10.0.2.2:8000/storage/${vm.user!.image}',
+                        //   )
+                        // NetworkImage(
+                        //   'http://172.20.10.11:8000/storage/${vm.user!.image}',
                         // )
+                        NetworkImage(
+                          'https://orientation-mitsubishi-tool-group.trycloudflare.com/storage/${vm.user!.image}',
+                        )
                         : const AssetImage('image/profil.png') as ImageProvider,
                   ),
 

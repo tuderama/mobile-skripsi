@@ -59,7 +59,9 @@ class NotificationViewModel extends ChangeNotifier {
         return;
       }
 
-      final url = Uri.parse('http://10.0.2.2:8000/api/notifications/$userId');
+      final url = Uri.parse('https://orientation-mitsubishi-tool-group.trycloudflare.com/api/notifications/$userId');
+      // final url = Uri.parse('http://172.20.10.11:8000/api/notifications/$userId');
+      // final url = Uri.parse('http://10.0.2.2:8000/api/notifications/$userId');
       final response = await http.get(
         url,
         headers: {
@@ -100,7 +102,9 @@ class NotificationViewModel extends ChangeNotifier {
 
       if (userId == null) return;
 
-      final url = Uri.parse('http://10.0.2.2:8000/api/notifications/delete-all/$userId');
+      final url = Uri.parse('https://orientation-mitsubishi-tool-group.trycloudflare.com/api/notifications/delete-all/$userId');
+      // final url = Uri.parse('http://172.20.10.11:8000/api/notifications/delete-all/$userId');
+      // final url = Uri.parse('http://10.0.2.2:8000/api/notifications/delete-all/$userId');
 
       final response = await http.delete(
         url,

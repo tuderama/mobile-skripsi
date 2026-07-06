@@ -54,10 +54,10 @@ class _RealtimeChartState extends State<RealtimeChart> {
     maxY = initialMaxY;
 
     _mqttSubscription = MqttService().airDataStream.listen((data) {
-      if (data.deviceId != widget.deviceId) {
+      if (data.airData.deviceId != widget.deviceId) {
         return;
       }
-      final value = widget.type == AirType2.co ? data.co : data.pm25;
+      final value = widget.type == AirType2.co ? data.airData.co : data.airData.pm25;
 
       if (!mounted) return;
 
@@ -89,7 +89,7 @@ class _RealtimeChartState extends State<RealtimeChart> {
         height: 200,
         child: Center(
           child: Text(
-            'Menunggu data MQTT...',
+            'Menunggu data...',
             style: GoogleFonts.poppins(fontSize: 14),
           ),
         ),
